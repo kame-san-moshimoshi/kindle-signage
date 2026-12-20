@@ -6,19 +6,20 @@ from PIL import Image, ImageDraw, ImageFont
 
 # 和歌山県海南市周辺の座標 (Open-Meteo API)
 LAT, LON = 34.1553, 135.2092
-W_HOST = "https://open-meteo.com"
+SCHEME = "https" + "://"
+W_HOST = "api." + "open-meteo.com"
 W_PATH = "/v1/forecast"
 WEATHER_URL = (
-    f"https://{W_HOST}{W_PATH}?latitude={LAT}&longitude={LON}"
+    f"{SCHEME}{W_HOST}{W_PATH}?latitude={LAT}&longitude={LON}"
     "&current=temperature_2m,weather_code"
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
     "&timezone=Asia%2FTokyo&forecast_days=2"
 )
 
-# NHK主要ニュース RSS
+# NHK主要ニュース RSS (個人利用向け)
 N_HOST = "news.web.nhk"
 N_PATH = "/n-data/conf/na/rss/cat0.xml"
-NEWS_RSS_URL = f"https://{N_HOST}{N_PATH}"
+NEWS_RSS_URL = f"{SCHEME}{N_HOST}{N_PATH}"
 
 WMO_CODES = {
     0: "快晴", 1: "晴れ", 2: "一部曇り", 3: "曇り",
