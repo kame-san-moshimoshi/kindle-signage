@@ -1,6 +1,6 @@
-import urllib.request
-from urllib.parse import urlencode, urlunsplit
 import json
+import urllib.request
+from urllib.parse import urlencode
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw, ImageFont
@@ -15,9 +15,9 @@ params = urlencode({
     "timezone": "Asia/Tokyo",
     "forecast_days": 5,
 })
-WEATHER_URL = urlunsplit(("https", ".".join(["api", "open-meteo", "com"]), "/v1/forecast", params, ""))
-NEWS_RSS_URL = urlunsplit(("https", ".".join(["news", "web", "nhk"]), "/n-data/conf/na/rss/cat0.xml", "", ""))
-FX_URL = urlunsplit(("https", ".".join(["open", "er-api", "com"]), "/v6/latest/USD", "", ""))
+WEATHER_URL = f"https://api.open-meteo.com/v1/forecast?{params}"
+NEWS_RSS_URL = "https://news.web.nhk/n-data/conf/na/rss/cat0.xml"
+FX_URL = "https://open.er-api.com/v6/latest/USD"
 
 WMO_CODES = {
     0: "快晴", 1: "晴れ", 2: "一部曇", 3: "曇り",
@@ -27,10 +27,12 @@ WMO_CODES = {
 }
 WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"]
 
+
 def fetch_json(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=15) as res:
         return json.loads(res.read().decode("utf-8"))
+
 
 def fetch_news(url, limit=6):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -44,12 +46,27 @@ def fetch_news(url, limit=6):
             items.append(title)
     return items
 
+
 def wrap_text(text, max_chars=27):
-    return [text[i:i+max_chars] for i in range(0, len(text), max_chars)]
+    lines = [text[i:i + max_chars] for i in range(0, len(text), max_chars)]
+    if len(lines) > 2:
+        lines = lines[:2]
+        lines[1] = lines[1][:-1] + "…"
+    return lines
+
+
+def fmt_pop(val):
+    return f"{val}%" if val is not None else "--%"
+
 
 def main():
     w = fetch_json(WEATHER_URL)
-    news_list = fetch_news(NEWS_RSS_URL, limit=6)
+
+    try:
+        news_list = fetch_news(NEWS_RSS_URL, limit=6)
+    except Exception:
+        news_list = ["ニュースを取得できませんでした"]
+
     try:
         fx = fetch_json(FX_URL)
         usd_jpy = f"1ドル = {fx['rates']['JPY']:.2f}円"
@@ -58,7 +75,8 @@ def main():
 
     jst = timezone(timedelta(hours=9))
     now_dt = datetime.now(jst)
-    now_str = now_dt.strftime("%m/%d(%a) %H:%M更新")
+    now_wd = WEEKDAYS[now_dt.weekday()]
+    now_str = now_dt.strftime(f"%m/%d({now_wd}) %H:%M更新")
 
     img = Image.new("L", (600, 800), 255)
     draw = ImageDraw.Draw(img)
@@ -67,12 +85,12 @@ def main():
     f_xs = ImageFont.truetype(font_path, 16)
     f_sm = ImageFont.truetype(font_path, 19)
     f_md = ImageFont.truetype(font_path, 22)
-    f_lg = ImageFont.truetype(font_path, 42)
-    f_temp = ImageFont.truetype(font_path, 56)
+    f_lg = ImageFont.truetype(font_path, 40)
+    f_temp = ImageFont.truetype(font_path, 52)
 
-    # ヘッダー（重なり解消）
+    # ヘッダー（更新日時は右揃え）
     draw.text((20, 16), "和歌山・海南市 ダッシュボード", font=f_md, fill=0)
-    draw.text((415, 20), now_str, font=f_xs, fill=60)
+    draw.text((580, 20), now_str, font=f_xs, fill=60, anchor="ra")
     draw.line([(20, 50), (580, 50)], fill=0, width=3)
 
     # 現在の天気 + 為替
@@ -82,14 +100,14 @@ def main():
     cur_t = f"{cur['temperature_2m']:.1f}°C"
     max_t = f"{daily['temperature_2m_max'][0]:.0f}°"
     min_t = f"{daily['temperature_2m_min'][0]:.0f}°"
-    pop = f"{daily['precipitation_probability_max'][0]}%"
+    pop = fmt_pop(daily["precipitation_probability_max"][0])
 
-    draw.text((24, 62), cur_w, font=f_lg, fill=0)
-    draw.text((210, 56), cur_t, font=f_temp, fill=0)
-    draw.text((405, 66), f"最高 {max_t} / 最低 {min_t}", font=f_sm, fill=0)
-    draw.text((405, 94), f"降水確率 {pop}", font=f_sm, fill=0)
+    draw.text((24, 66), cur_w, font=f_lg, fill=0)
+    draw.text((205, 60), cur_t, font=f_temp, fill=0)
+    draw.text((580, 66), f"最高 {max_t} / 最低 {min_t}", font=f_sm, fill=0, anchor="ra")
+    draw.text((580, 94), f"降水確率 {pop}", font=f_sm, fill=0, anchor="ra")
     if usd_jpy:
-        draw.text((405, 122), usd_jpy, font=f_xs, fill=50)
+        draw.text((580, 122), usd_jpy, font=f_xs, fill=50, anchor="ra")
 
     # 3時間ごとの予報（現在時刻から4スロット）
     draw.line([(20, 152), (580, 152)], fill=120, width=1)
@@ -108,7 +126,7 @@ def main():
             hh = hourly["time"][idx][-5:]
             hw = WMO_CODES.get(hourly["weather_code"][idx], "-")
             ht = f"{hourly['temperature_2m'][idx]:.0f}°"
-            hp = f"{hourly['precipitation_probability'][idx]}%"
+            hp = fmt_pop(hourly["precipitation_probability"][idx])
             draw.text((x, 160), f"{hh} {hw}", font=f_xs, fill=0)
             draw.text((x, 182), f"{ht} / 降{hp}", font=f_sm, fill=40)
 
@@ -132,7 +150,7 @@ def main():
     y = 324
     for title in news_list:
         lines = wrap_text(f"・{title}", max_chars=27)
-        for line in lines[:2]:
+        for line in lines:
             draw.text((20, y), line, font=f_sm, fill=0)
             y += 26
         y += 10
@@ -140,6 +158,7 @@ def main():
             break
 
     img.save("dash.png", "PNG")
+
 
 if __name__ == "__main__":
     main()
